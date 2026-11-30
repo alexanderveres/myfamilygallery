@@ -1,4 +1,4 @@
-import { createApp, ref, onMounted } from 'vue';
+import { createApp, ref, onMounted, nextTick } from 'vue';
 import template from './template.html?raw';
 
 console.log('Initializing Vue app - start...');
@@ -14,10 +14,12 @@ const app = createApp({
     const loading = ref(false);
     const importFolder = ref('');
     const importMessage = ref('');
+    const importing = ref(false);
     const error = ref('');
     const storagePath = ref('');
     const filters = ref({ type: '', year: '', month: '', orientation: '', location: '', q: '' });
     const selected = ref(null);
+    let lastFocusedElement = null;
 
     async function reload() {
       await load(0);
@@ -56,6 +58,7 @@ const app = createApp({
     async function importFromFolder() {
       importMessage.value = '';
       error.value = '';
+      importing.value = true;
       try {
         const response = await fetch('/api/import/folder', {
           method: 'POST',
@@ -68,6 +71,8 @@ const app = createApp({
         await load();
       } catch (ex) {
         error.value = ex.message;
+      } finally {
+        importing.value = false;
       }
     }
 
@@ -76,6 +81,9 @@ const app = createApp({
       if (!files.length) return;
       const form = new FormData();
       files.forEach(file => form.append('files', file));
+      importMessage.value = '';
+      error.value = '';
+      importing.value = true;
       try {
         const response = await fetch('/api/import/files', { method: 'POST', body: form });
         if (!response.ok) throw new Error(await response.text());
@@ -83,11 +91,44 @@ const app = createApp({
         await load();
       } catch (ex) {
         error.value = ex.message;
+      } finally {
+        importing.value = false;
+        event.target.value = '';
       }
     }
 
     async function openAsset(asset) {
+      lastFocusedElement = document.activeElement;
       selected.value = asset;
+      await nextTick();
+      document.querySelector('.detail .close')?.focus();
+    }
+
+    async function closeAsset() {
+      selected.value = null;
+      await nextTick();
+      lastFocusedElement?.focus();
+    }
+
+    function trapDialogFocus(event) {
+      const dialog = event.currentTarget;
+      const focusable = [...dialog.querySelectorAll('button, video[controls], a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+        .filter(element => !element.disabled && element.getClientRects().length);
+      if (!focusable.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) {
+        event.preventDefault();
+        first.focus();
+      }
     }
 
     function formatDate(value) {
@@ -107,8 +148,9 @@ const app = createApp({
       if (response.ok) storagePath.value = (await response.json()).path;
     });
 
-    return { assets, currentPage, totalPages, totalElements, loading, importFolder, importMessage, error,
-      storagePath, filters, selected, load, reload, changePage, importFromFolder, uploadFiles, openAsset, formatDate, size };
+    return { assets, currentPage, totalPages, totalElements, loading, importFolder, importMessage, importing, error,
+      storagePath, filters, selected, load, reload, changePage, importFromFolder, uploadFiles, openAsset, closeAsset,
+      trapDialogFocus, formatDate, size };
   },
   template
 });
