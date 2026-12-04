@@ -2,10 +2,16 @@ package com.myfamilygallery.service;
 
 import com.drew.imaging.ImageMetadataReader;
 import com.drew.lang.GeoLocation;
+import com.drew.metadata.Directory;
 import com.drew.metadata.Metadata;
+import com.drew.metadata.avi.AviDirectory;
 import com.drew.metadata.exif.ExifIFD0Directory;
 import com.drew.metadata.exif.ExifSubIFDDirectory;
 import com.drew.metadata.exif.GpsDirectory;
+import com.drew.metadata.mov.QuickTimeDirectory;
+import com.drew.metadata.mov.metadata.QuickTimeMetadataDirectory;
+import com.drew.metadata.mp4.Mp4Directory;
+import com.drew.metadata.xmp.XmpDirectory;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -15,6 +21,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -29,9 +37,11 @@ import java.util.stream.Stream;
 
 @Service
 public class GalleryService {
+    private static final Logger LOGGER = LoggerFactory.getLogger(GalleryService.class);
     private static final Set<String> MEDIA_EXTENSIONS = Set.of(
             "jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "heif", "tif", "tiff",
             "mp4", "mov", "m4v", "avi", "mkv", "wmv", "mpg", "mpeg", "webm", "3gp");
+    private static final Set<String> QUICKTIME_VIDEO_EXTENSIONS = Set.of("mp4", "mov", "m4v", "3gp");
     private static final DateTimeFormatter ASSET_ID_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS");
     private final Path storage;
     private final Path assetsRoot;
@@ -276,8 +286,13 @@ public class GalleryService {
     }
 
     private Asset createAsset(Path file, String hash, String originalName) throws IOException {
-        String extension = extension(Paths.get(originalName));
-        Instant captureTime = captureTime(file);
+        String extension = extension(Paths.get(originalName)).toLowerCase(Locale.ROOT);
+        String type = isImage(originalName) ? "image" : "video";
+        Metadata metadata = readMetadata(file);
+        Date captureDate = captureDate(metadata, type, extension);
+        Instant captureTime = captureDate == null
+                ? Files.getLastModifiedTime(file).toInstant()
+                : captureDate.toInstant();
         LocalDateTime captureDateTime = LocalDateTime.ofInstant(captureTime, ZoneId.systemDefault());
         String year = captureDateTime.format(DateTimeFormatter.ofPattern("yyyy"));
         String month = captureDateTime.format(DateTimeFormatter.ofPattern("MM"));
@@ -291,25 +306,17 @@ public class GalleryService {
         asset.setId(id);
         asset.setOriginalName(originalName);
         asset.setRelativePath(storage.relativize(destination).toString().replace('\\', '/'));
-        asset.setType(isImage(originalName) ? "image" : "video");
+        asset.setType(type);
         asset.setSize(Files.size(destination));
         asset.setSha256(hash);
         asset.setImportedAt(Instant.now().toString());
+        asset.setTakenAt(captureDate == null
+                ? LocalDateTime.ofInstant(captureTime, ZoneId.systemDefault()).toString()
+                : captureDate.toInstant().toString());
 
-        try {
-            Metadata metadata = ImageMetadataReader.readMetadata(destination.toFile());
+        if (metadata != null) {
             ExifSubIFDDirectory exif = metadata.getFirstDirectoryOfType(ExifSubIFDDirectory.class);
             ExifIFD0Directory ifd0 = metadata.getFirstDirectoryOfType(ExifIFD0Directory.class);
-            if (exif != null) {
-                Date date = exif.getDateOriginal();
-                if (date != null) {
-                    asset.setTakenAt(date.toInstant().toString());
-                }
-            }
-            if (asset.getTakenAt() == null) {
-                asset.setTakenAt(LocalDateTime.ofInstant(Files.getLastModifiedTime(destination).toInstant(),
-                        ZoneId.systemDefault()).toString());
-            }
             if (ifd0 != null) {
                 asset.setDeviceId(first(ifd0.getDescription(ExifIFD0Directory.TAG_MAKE),
                         ifd0.getDescription(ExifIFD0Directory.TAG_MODEL)));
@@ -325,42 +332,140 @@ public class GalleryService {
                     resolveLocation(asset);
                 }
             }
-        } catch (Exception ignored) {
-            asset.setTakenAt(LocalDateTime.ofInstant(Files.getLastModifiedTime(destination).toInstant(),
-                    ZoneId.systemDefault()).toString());
         }
-        setDimensions(asset, destination);
+        setDimensions(asset, metadata);
         return asset;
     }
 
-    private void setDimensions(Asset asset, Path file) {
+    private Metadata readMetadata(Path file) {
         try {
-            Metadata metadata = ImageMetadataReader.readMetadata(file.toFile());
-            com.drew.metadata.MetadataException.class.getName();
-            com.drew.metadata.jpeg.JpegDirectory jpeg =
-                    metadata.getFirstDirectoryOfType(com.drew.metadata.jpeg.JpegDirectory.class);
-            if (jpeg != null) {
-                asset.setWidth(jpeg.getImageWidth());
-                asset.setHeight(jpeg.getImageHeight());
+            return ImageMetadataReader.readMetadata(file.toFile());
+        } catch (Exception exception) {
+            LOGGER.warn("Could not read media metadata from {}: {}",
+                    file.getFileName(), exception.getMessage());
+            return null;
+        }
+    }
+
+    static Date captureDate(Metadata metadata, String type, String extension) {
+        if (metadata == null) return null;
+        if ("image".equals(type)) {
+            ExifSubIFDDirectory exif = metadata.getFirstDirectoryOfType(ExifSubIFDDirectory.class);
+            ExifIFD0Directory ifd0 = metadata.getFirstDirectoryOfType(ExifIFD0Directory.class);
+            return firstDate(
+                    exif == null ? null : exif.getDateOriginal(),
+                    exif == null ? null : exif.getDateDigitized(),
+                    directoryDate(ifd0, ExifIFD0Directory.TAG_DATETIME),
+                    xmpCaptureDate(metadata));
+        }
+
+        if ("avi".equals(extension)) {
+            AviDirectory avi = metadata.getFirstDirectoryOfType(AviDirectory.class);
+            Date aviDate = directoryDate(avi, AviDirectory.TAG_DATETIME_ORIGINAL);
+            if (aviDate != null) return aviDate;
+        }
+
+        if (QUICKTIME_VIDEO_EXTENSIONS.contains(extension)) {
+            QuickTimeMetadataDirectory quickTimeMetadata =
+                    metadata.getFirstDirectoryOfType(QuickTimeMetadataDirectory.class);
+            Date mediaCreated = directoryDate(quickTimeMetadata,
+                    QuickTimeMetadataDirectory.TAG_CREATION_DATE);
+            if (mediaCreated != null) return mediaCreated;
+        }
+
+        Mp4Directory mp4 = metadata.getFirstDirectoryOfType(Mp4Directory.class);
+        QuickTimeDirectory quickTime = metadata.getFirstDirectoryOfType(QuickTimeDirectory.class);
+        AviDirectory avi = metadata.getFirstDirectoryOfType(AviDirectory.class);
+        ExifSubIFDDirectory exif = metadata.getFirstDirectoryOfType(ExifSubIFDDirectory.class);
+        ExifIFD0Directory ifd0 = metadata.getFirstDirectoryOfType(ExifIFD0Directory.class);
+        Date containerDate = "mov".equals(extension)
+                ? firstDate(directoryDate(quickTime, QuickTimeDirectory.TAG_CREATION_TIME),
+                        directoryDate(mp4, Mp4Directory.TAG_CREATION_TIME))
+                : firstDate(directoryDate(mp4, Mp4Directory.TAG_CREATION_TIME),
+                        directoryDate(quickTime, QuickTimeDirectory.TAG_CREATION_TIME));
+        return firstDate(
+                containerDate,
+                directoryDate(avi, AviDirectory.TAG_DATETIME_ORIGINAL),
+                exif == null ? null : exif.getDateOriginal(),
+                exif == null ? null : exif.getDateDigitized(),
+                directoryDate(ifd0, ExifIFD0Directory.TAG_DATETIME),
+                xmpCaptureDate(metadata));
+    }
+
+    private static Date directoryDate(Directory directory, int tag) {
+        if (directory == null) return null;
+        Date date = directory.getDate(tag);
+        return date == null ? parseMetadataDate(directory.getString(tag)) : date;
+    }
+
+    private static Date xmpCaptureDate(Metadata metadata) {
+        XmpDirectory xmp = metadata.getFirstDirectoryOfType(XmpDirectory.class);
+        if (xmp == null) return null;
+        Map<String, String> properties = xmp.getXmpProperties();
+        return firstDate(
+                parseMetadataDate(properties.get("xmp:CreateDate")),
+                parseMetadataDate(properties.get("photoshop:DateCreated")),
+                parseMetadataDate(properties.get("exif:DateTimeOriginal")));
+    }
+
+    private static Date parseMetadataDate(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Date.from(java.time.Instant.parse(value));
+        } catch (java.time.format.DateTimeParseException ignored) {
+        }
+        try {
+            return Date.from(java.time.OffsetDateTime.parse(value).toInstant());
+        } catch (java.time.format.DateTimeParseException ignored) {
+        }
+        try {
+            return Date.from(java.time.ZonedDateTime.parse(value).toInstant());
+        } catch (java.time.format.DateTimeParseException ignored) {
+        }
+        for (String pattern : List.of(
+                "yyyy-MM-dd'T'HH:mm:ss.SSS",
+                "yyyy-MM-dd'T'HH:mm:ss",
+                "yyyy-MM-dd HH:mm:ss",
+                "yyyy:MM:dd HH:mm:ss")) {
+            try {
+                LocalDateTime dateTime = LocalDateTime.parse(value,
+                        DateTimeFormatter.ofPattern(pattern));
+                return Date.from(dateTime.atZone(ZoneId.systemDefault()).toInstant());
+            } catch (java.time.format.DateTimeParseException ignored) {
             }
-        } catch (Exception ignored) {
+        }
+        try {
+            return Date.from(java.time.LocalDate.parse(value).atStartOfDay(ZoneId.systemDefault()).toInstant());
+        } catch (java.time.format.DateTimeParseException ignored) {
+            return null;
+        }
+    }
+
+    private static Date firstDate(Date... dates) {
+        for (Date date : dates) {
+            if (date != null) return date;
+        }
+        return null;
+    }
+
+    private void setDimensions(Asset asset, Metadata metadata) {
+        if (metadata != null) {
+            try {
+                com.drew.metadata.jpeg.JpegDirectory jpeg =
+                        metadata.getFirstDirectoryOfType(com.drew.metadata.jpeg.JpegDirectory.class);
+                if (jpeg != null) {
+                    asset.setWidth(jpeg.getImageWidth());
+                    asset.setHeight(jpeg.getImageHeight());
+                }
+            } catch (com.drew.metadata.MetadataException exception) {
+                LOGGER.debug("Could not read dimensions from media metadata", exception);
+            }
         }
         if (asset.getWidth() != null && asset.getHeight() != null) {
             asset.setOrientation(asset.getWidth() >= asset.getHeight() ? "landscape" : "portrait");
         } else {
             asset.setOrientation("unknown");
         }
-    }
-
-    private Instant captureTime(Path file) throws IOException {
-        try {
-            Metadata metadata = ImageMetadataReader.readMetadata(file.toFile());
-            ExifSubIFDDirectory exif = metadata.getFirstDirectoryOfType(ExifSubIFDDirectory.class);
-            Date date = exif == null ? null : exif.getDateOriginal();
-            if (date != null) return date.toInstant();
-        } catch (Exception ignored) {
-        }
-        return Files.getLastModifiedTime(file).toInstant();
     }
 
     private String uniqueId(LocalDateTime captureDateTime, Path destinationDir, String extension) {

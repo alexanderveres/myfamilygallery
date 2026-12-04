@@ -2,6 +2,12 @@ package com.myfamilygallery.service;
 
 import com.myfamilygallery.model.Asset;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.drew.metadata.Metadata;
+import com.drew.metadata.avi.AviDirectory;
+import com.drew.metadata.exif.ExifSubIFDDirectory;
+import com.drew.metadata.mov.QuickTimeDirectory;
+import com.drew.metadata.mov.metadata.QuickTimeMetadataDirectory;
+import com.drew.metadata.mp4.Mp4Directory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -75,5 +81,45 @@ class GalleryServiceTest {
         assertEquals(-0.1278, resolved.getLongitude());
         assertEquals(resolved.getCity(), persisted.getCity());
         assertEquals(resolved.getCountry(), persisted.getCountry());
+    }
+
+    @Test
+    void selectsCaptureDateAccordingToAssetTypeAndVideoFormat() {
+        Instant imageTaken = Instant.parse("2021-04-05T06:07:08Z");
+        Instant mediaCreated = Instant.parse("2024-09-10T11:12:13Z");
+        Metadata metadata = new Metadata();
+        ExifSubIFDDirectory exif = new ExifSubIFDDirectory();
+        exif.setDate(ExifSubIFDDirectory.TAG_DATETIME_ORIGINAL, java.util.Date.from(imageTaken));
+        metadata.addDirectory(exif);
+        QuickTimeMetadataDirectory quickTime = new QuickTimeMetadataDirectory();
+        quickTime.setString(QuickTimeMetadataDirectory.TAG_CREATION_DATE, mediaCreated.toString());
+        metadata.addDirectory(quickTime);
+
+        assertEquals(imageTaken, GalleryService.captureDate(metadata, "image", "jpg").toInstant());
+        assertEquals(mediaCreated, GalleryService.captureDate(metadata, "video", "mp4").toInstant());
+    }
+
+    @Test
+    void usesFormatSpecificFallbackDatesForAviAndMp4() {
+        Instant aviCreated = Instant.parse("2022-07-08T09:10:11Z");
+        Metadata aviMetadata = new Metadata();
+        AviDirectory avi = new AviDirectory();
+        avi.setString(AviDirectory.TAG_DATETIME_ORIGINAL, "2022-07-08T09:10:11Z");
+        aviMetadata.addDirectory(avi);
+        assertEquals(aviCreated, GalleryService.captureDate(aviMetadata, "video", "avi").toInstant());
+
+        Instant mp4Created = Instant.parse("2020-02-03T04:05:06Z");
+        Metadata mp4Metadata = new Metadata();
+        Mp4Directory mp4 = new Mp4Directory();
+        mp4.setDate(Mp4Directory.TAG_CREATION_TIME, java.util.Date.from(mp4Created));
+        mp4Metadata.addDirectory(mp4);
+        assertEquals(mp4Created, GalleryService.captureDate(mp4Metadata, "video", "mp4").toInstant());
+
+        Instant movCreated = Instant.parse("2019-01-02T03:04:05Z");
+        Metadata movMetadata = new Metadata();
+        QuickTimeDirectory quickTime = new QuickTimeDirectory();
+        quickTime.setDate(QuickTimeDirectory.TAG_CREATION_TIME, java.util.Date.from(movCreated));
+        movMetadata.addDirectory(quickTime);
+        assertEquals(movCreated, GalleryService.captureDate(movMetadata, "video", "mov").toInstant());
     }
 }

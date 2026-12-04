@@ -51,6 +51,8 @@ Use **Upload files** to import selected photos or videos, or enter a server-side
 
 GPS coordinates are retained on each asset and matched to the nearest populated place in the bundled `src/main/resources/data/cities.csv` lookup. The associated country is stored with the asset, displayed in the gallery, and included in location filtering and search. Country capital coordinates are included in `countries.csv` for reference. Existing assets with saved GPS coordinates are enriched when the application starts.
 
+Capture dates are read by media type and format: images prefer EXIF original/digitized dates, then the image IFD date and XMP creation dates; MOV/MP4-family videos prefer QuickTime media creation metadata, then container creation times; AVI uses its original date tag. If no supported capture date is present, the file modification time is used. Other video containers may not expose a recognized capture-date tag to the metadata reader.
+
 The city and country CSVs are derived from the [GeoNames global gazetteer](https://www.geonames.org/), using its `cities500.zip` and `countryInfo.txt` downloads. GeoNames data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); attribution: GeoNames (https://www.geonames.org/). The data is provided as-is and may not reflect every small settlement or boundary.
 
 ## REST API
