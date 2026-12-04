@@ -38,6 +38,8 @@ public class GalleryService {
     private final Path indexFile;
     private final ObjectMapper mapper;
     private final List<Asset> assets = Collections.synchronizedList(new ArrayList<>());
+    private final List<City> cities;
+    private final Map<String, String> countries;
 
     public GalleryService(@Value("${gallery.storage:data/gallery}") String storagePath) throws IOException {
         storage = Paths.get(storagePath).toAbsolutePath().normalize();
@@ -46,6 +48,8 @@ public class GalleryService {
         Files.createDirectories(assetsRoot);
         mapper = new ObjectMapper();
         mapper.enable(SerializationFeature.INDENT_OUTPUT);
+        cities = loadCities();
+        countries = loadCountries();
         load();
     }
 
@@ -54,7 +58,156 @@ public class GalleryService {
         try (InputStream in = Files.newInputStream(indexFile)) {
             assets.addAll(mapper.readValue(in, new TypeReference<List<Asset>>() {}));
         }
+        boolean enriched = false;
+        for (Asset asset : assets) enriched |= resolveLocation(asset);
+        if (enriched) save();
     }
+
+    private List<City> loadCities() throws IOException {
+        List<City> result = new ArrayList<>();
+        try (InputStream input = getClass().getResourceAsStream("/data/cities.csv")) {
+            if (input == null) throw new IOException("Missing location data: /data/cities.csv");
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+                reader.readLine();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    List<String> row = parseCsvLine(line);
+                    if (row.size() < 4) continue;
+                    try {
+                        double latitude = Double.parseDouble(row.get(1));
+                        double longitude = Double.parseDouble(row.get(2));
+                        if (!validCoordinates(latitude, longitude)) continue;
+                        double latitudeRadians = Math.toRadians(latitude);
+                        double longitudeRadians = Math.toRadians(longitude);
+                        long population = row.size() > 4 && !row.get(4).isBlank()
+                                ? Long.parseLong(row.get(4)) : 0;
+                        result.add(new City(row.get(0), row.get(3), population,
+                                Math.cos(latitudeRadians) * Math.cos(longitudeRadians),
+                                Math.cos(latitudeRadians) * Math.sin(longitudeRadians),
+                                Math.sin(latitudeRadians)));
+                    } catch (NumberFormatException exception) {
+                        throw new IOException("Invalid city coordinates in /data/cities.csv", exception);
+                    }
+                }
+            }
+        }
+        if (result.isEmpty()) throw new IOException("No city records found in /data/cities.csv");
+        return List.copyOf(result);
+    }
+
+    private Map<String, String> loadCountries() throws IOException {
+        Map<String, String> result = new HashMap<>();
+        try (InputStream input = getClass().getResourceAsStream("/data/countries.csv")) {
+            if (input == null) throw new IOException("Missing location data: /data/countries.csv");
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+                reader.readLine();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    List<String> row = parseCsvLine(line);
+                    if (row.size() < 2) continue;
+                    result.put(row.get(0), row.get(1));
+                }
+            }
+        }
+        if (result.isEmpty()) throw new IOException("No country records found in /data/countries.csv");
+        return Map.copyOf(result);
+    }
+
+    private static List<String> parseCsvLine(String line) {
+        List<String> fields = new ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < line.length(); i++) {
+            char character = line.charAt(i);
+            if (character == '"') {
+                if (quoted && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    field.append('"');
+                    i++;
+                } else {
+                    quoted = !quoted;
+                }
+            } else if (character == ',' && !quoted) {
+                fields.add(field.toString());
+                field.setLength(0);
+            } else {
+                field.append(character);
+            }
+        }
+        fields.add(field.toString());
+        return fields;
+    }
+
+    private boolean resolveLocation(Asset asset) {
+        boolean changed = false;
+        if (asset.getLatitude() == null || asset.getLongitude() == null) {
+            double[] coordinates = parseCoordinates(asset.getLocation());
+            if (coordinates != null) {
+                asset.setLatitude(coordinates[0]);
+                asset.setLongitude(coordinates[1]);
+                changed = true;
+            }
+        }
+        if (asset.getLatitude() == null || asset.getLongitude() == null ||
+                !validCoordinates(asset.getLatitude(), asset.getLongitude())) return changed;
+
+        City nearest = nearestCity(asset.getLatitude(), asset.getLongitude());
+        if (nearest == null) return changed;
+        if (asset.getCity() == null) {
+            asset.setCity(nearest.name());
+            changed = true;
+        }
+        if (asset.getCountryCode() == null) {
+            asset.setCountryCode(nearest.countryCode());
+            changed = true;
+        }
+        if (asset.getCountry() == null) {
+            String country = countries.get(nearest.countryCode());
+            if (country != null) {
+                asset.setCountry(country);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private City nearestCity(double latitude, double longitude) {
+        double latitudeRadians = Math.toRadians(latitude);
+        double longitudeRadians = Math.toRadians(longitude);
+        double x = Math.cos(latitudeRadians) * Math.cos(longitudeRadians);
+        double y = Math.cos(latitudeRadians) * Math.sin(longitudeRadians);
+        double z = Math.sin(latitudeRadians);
+        City nearest = null;
+        double nearestDotProduct = Double.NEGATIVE_INFINITY;
+        for (City city : cities) {
+            double dotProduct = x * city.x() + y * city.y() + z * city.z();
+            if (dotProduct > nearestDotProduct ||
+                    (dotProduct == nearestDotProduct && nearest != null && city.population() > nearest.population())) {
+                nearest = city;
+                nearestDotProduct = dotProduct;
+            }
+        }
+        return nearest;
+    }
+
+    private static double[] parseCoordinates(String location) {
+        if (location == null) return null;
+        String[] parts = location.split(",", -1);
+        if (parts.length != 2) return null;
+        try {
+            double latitude = Double.parseDouble(parts[0].trim());
+            double longitude = Double.parseDouble(parts[1].trim());
+            return validCoordinates(latitude, longitude) ? new double[] { latitude, longitude } : null;
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+    }
+
+    private static boolean validCoordinates(double latitude, double longitude) {
+        return Double.isFinite(latitude) && Double.isFinite(longitude) &&
+                latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180;
+    }
+
+    private record City(String name, String countryCode, long population, double x, double y, double z) {}
 
     private synchronized void save() throws IOException {
         Path temp = storage.resolve("assets.json.tmp");
@@ -164,8 +317,13 @@ public class GalleryService {
             GpsDirectory gps = metadata.getFirstDirectoryOfType(GpsDirectory.class);
             if (gps != null) {
                 GeoLocation geo = gps.getGeoLocation();
-                if (geo != null) asset.setLocation(String.format(Locale.ROOT, "%.6f, %.6f",
-                        geo.getLatitude(), geo.getLongitude()));
+                if (geo != null && validCoordinates(geo.getLatitude(), geo.getLongitude())) {
+                    asset.setLatitude(geo.getLatitude());
+                    asset.setLongitude(geo.getLongitude());
+                    asset.setLocation(String.format(Locale.ROOT, "%.6f, %.6f",
+                            geo.getLatitude(), geo.getLongitude()));
+                    resolveLocation(asset);
+                }
             }
         } catch (Exception ignored) {
             asset.setTakenAt(LocalDateTime.ofInstant(Files.getLastModifiedTime(destination).toInstant(),

@@ -8,6 +8,7 @@ Importing photos and videos from folders.
 Organizing assets by date-time taken, location...
 Detection and prevention of storing duplicates.
 REST api for importing, browsing and search
+City and country names are resolved from photo GPS coordinates.
 
 ## Usecases
 
@@ -47,6 +48,10 @@ mvn spring-boot:run
 Open `http://localhost:8080`.
 
 Use **Upload files** to import selected photos or videos, or enter a server-side folder path in **Import from folder**. Imported files are copied into `data/gallery/assets/<year>`, and metadata and duplicate hashes are stored in `data/gallery/assets.json`. Set `GALLERY_STORAGE` or `gallery.storage` to use another location.
+
+GPS coordinates are retained on each asset and matched to the nearest populated place in the bundled `src/main/resources/data/cities.csv` lookup. The associated country is stored with the asset, displayed in the gallery, and included in location filtering and search. Country capital coordinates are included in `countries.csv` for reference. Existing assets with saved GPS coordinates are enriched when the application starts.
+
+The city and country CSVs are derived from the [GeoNames global gazetteer](https://www.geonames.org/), using its `cities500.zip` and `countryInfo.txt` downloads. GeoNames data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); attribution: GeoNames (https://www.geonames.org/). The data is provided as-is and may not reflect every small settlement or boundary.
 
 ## REST API
 

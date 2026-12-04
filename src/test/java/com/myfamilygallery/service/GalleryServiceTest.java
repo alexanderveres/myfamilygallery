@@ -1,6 +1,7 @@
 package com.myfamilygallery.service;
 
 import com.myfamilygallery.model.Asset;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -47,5 +48,32 @@ class GalleryServiceTest {
                     asset.getRelativePath());
             assertTrue(Files.isRegularFile(storage.resolve(asset.getRelativePath())));
         }
+    }
+
+    @Test
+    void resolvesAndPersistsCityAndCountryForExistingGpsCoordinates() throws Exception {
+        Path storage = tempDir.resolve("storage");
+        Files.createDirectories(storage);
+        Files.writeString(storage.resolve("assets.json"), """
+                [{
+                  "id":"legacy",
+                  "originalName":"london.jpg",
+                  "location":"51.507400, -0.127800"
+                }]
+                """);
+
+        GalleryService gallery = new GalleryService(storage.toString());
+        Asset resolved = gallery.get("legacy");
+        Asset persisted = new ObjectMapper().readValue(
+                storage.resolve("assets.json").toFile(),
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.List<Asset>>() {}).get(0);
+
+        assertEquals("London", resolved.getCity());
+        assertEquals("United Kingdom", resolved.getCountry());
+        assertEquals("GB", resolved.getCountryCode());
+        assertEquals(51.5074, resolved.getLatitude());
+        assertEquals(-0.1278, resolved.getLongitude());
+        assertEquals(resolved.getCity(), persisted.getCity());
+        assertEquals(resolved.getCountry(), persisted.getCountry());
     }
 }
