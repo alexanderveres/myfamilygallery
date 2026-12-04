@@ -19,7 +19,7 @@ class GalleryControllerTest {
     void setUp() {
         GalleryService gallery = mock(GalleryService.class);
         when(gallery.list()).thenReturn(List.of(
-                asset("1", "image", "2024-01-03T00:00:00"),
+                asset("1", "image", "2024-01-03T00:00:00", "Tokyo", "Japan"),
                 asset("2", "video", "2024-01-02T00:00:00"),
                 asset("3", "image", "2024-01-01T00:00:00")));
         controller = new GalleryController(gallery);
@@ -44,11 +44,28 @@ class GalleryControllerTest {
                 () -> controller.assets(null, null, null, null, null, null, 0, 101));
     }
 
+    @Test
+    void searchesAndFiltersByCityAndCountry() {
+        GalleryController.AssetPage citySearch = controller.assets(
+                null, null, null, null, null, "tokyo", 0, 10);
+        GalleryController.AssetPage countryFilter = controller.assets(
+                null, null, null, null, "japan", null, 0, 10);
+
+        assertEquals(List.of("1"), citySearch.content().stream().map(Asset::getId).toList());
+        assertEquals(List.of("1"), countryFilter.content().stream().map(Asset::getId).toList());
+    }
+
     private Asset asset(String id, String type, String takenAt) {
+        return asset(id, type, takenAt, null, null);
+    }
+
+    private Asset asset(String id, String type, String takenAt, String city, String country) {
         Asset asset = new Asset();
         asset.setId(id);
         asset.setType(type);
         asset.setTakenAt(takenAt);
+        asset.setCity(city);
+        asset.setCountry(country);
         return asset;
     }
 }

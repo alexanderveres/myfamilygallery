@@ -68,7 +68,7 @@
             <circle cx="8.75" cy="8.75" r="5.75" stroke="currentColor" stroke-width="1.5" />
             <path d="m13 13 4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
           </svg>
-          <input v-model="filters.q" @input="reload" placeholder="Search memories" aria-label="Search name, location or device" />
+          <input v-model="filters.q" @input="reload" placeholder="Search memories" aria-label="Search name, city, country or device" />
         </label>
         <select v-model="filters.type" aria-label="Filter by media type" @change="reload">
           <option value="">All types</option><option value="image">Photos</option><option value="video">Videos</option>
@@ -105,6 +105,7 @@
           <span class="asset-meta">
             <strong>{{ asset.originalName }}</strong>
             <span>{{ formatDate(asset.takenAt) }}</span>
+            <span v-if="asset.city || asset.country">{{ [asset.city, asset.country].filter(Boolean).join(', ') }}</span>
             <small>{{ size(asset.size) }}<span v-if="asset.size"> · </span>{{ asset.orientation }}</small>
           </span>
         </button>
@@ -145,7 +146,8 @@
         <h2 id="detail-title">{{ selected.originalName }}</h2>
         <dl>
           <dt>Taken</dt><dd>{{ formatDate(selected.takenAt) }}</dd>
-          <dt>Location</dt><dd>{{ selected.location || 'Unknown' }}</dd>
+          <dt>Place</dt><dd>{{ [selected.city, selected.country].filter(Boolean).join(', ') || 'Unknown' }}</dd>
+          <dt>Coordinates</dt><dd>{{ selected.location || 'Unknown' }}</dd>
           <dt>Device</dt><dd>{{ selected.deviceId || 'Unknown' }}</dd>
           <dt>Dimensions</dt><dd>{{ selected.width || '?' }} × {{ selected.height || '?' }}</dd>
           <dt>Stored at</dt><dd>{{ storagePath + '\\' + selected.relativePath }}</dd>

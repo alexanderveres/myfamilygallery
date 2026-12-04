@@ -9,6 +9,11 @@ public class Asset {
     private String sha256;
     private String takenAt;
     private String location;
+    private Double latitude;
+    private Double longitude;
+    private String city;
+    private String country;
+    private String countryCode;
     private String deviceId;
     private Integer width;
     private Integer height;
@@ -31,6 +36,16 @@ public class Asset {
     public void setTakenAt(String takenAt) { this.takenAt = takenAt; }
     public String getLocation() { return location; }
     public void setLocation(String location) { this.location = location; }
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
+    public String getCity() { return city; }
+    public void setCity(String city) { this.city = city; }
+    public String getCountry() { return country; }
+    public void setCountry(String country) { this.country = country; }
+    public String getCountryCode() { return countryCode; }
+    public void setCountryCode(String countryCode) { this.countryCode = countryCode; }
     public String getDeviceId() { return deviceId; }
     public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
     public Integer getWidth() { return width; }
