@@ -20,9 +20,16 @@ class GalleryControllerTest {
         GalleryService gallery = mock(GalleryService.class);
         when(gallery.list()).thenReturn(List.of(
                 asset("1", "image", "2024-01-03T00:00:00", "Tokyo", "Japan"),
-                asset("2", "video", "2024-01-02T00:00:00"),
-                asset("3", "image", "2024-01-01T00:00:00")));
+                asset("2", "video", "2023-01-02T00:00:00"),
+                asset("3", "image", "2024-01-01T00:00:00"),
+                asset("4", "video", null),
+                asset("5", "video", "unknown")));
         controller = new GalleryController(gallery);
+    }
+
+    @Test
+    void listsDistinctExistingYearsInDescendingOrder() {
+        assertEquals(List.of("2024", "2023"), controller.years());
     }
 
     @Test

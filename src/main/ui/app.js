@@ -12,6 +12,7 @@ const app = createApp({
     const totalElements = ref(0);
     const pageSize = 50;
     const loading = ref(false);
+    const years = ref([]);
     const importFolder = ref('');
     const importMessage = ref('');
     const importing = ref(false);
@@ -23,6 +24,17 @@ const app = createApp({
 
     async function reload() {
       await load(0);
+    }
+
+    async function loadYears() {
+      const response = await fetch('/api/assets/years');
+      if (!response.ok) throw new Error(await response.text());
+      years.value = await response.json();
+    }
+
+    function setType(type) {
+      filters.value.type = type;
+      load(0);
     }
 
 
@@ -69,6 +81,7 @@ const app = createApp({
         const result = await response.json();
         importMessage.value = `${result.message} (${result.duplicates} duplicate(s), ${result.skipped} skipped)`;
         await load();
+        await loadYears();
       } catch (ex) {
         error.value = ex.message;
       } finally {
@@ -89,6 +102,7 @@ const app = createApp({
         if (!response.ok) throw new Error(await response.text());
         importMessage.value = `Imported ${files.length} file(s)`;
         await load();
+        await loadYears();
       } catch (ex) {
         error.value = ex.message;
       } finally {
@@ -144,12 +158,17 @@ const app = createApp({
 
     onMounted(async () => {
       await load();
+      try {
+        await loadYears();
+      } catch (ex) {
+        error.value = ex.message;
+      }
       const response = await fetch('/api/storage');
       if (response.ok) storagePath.value = (await response.json()).path;
     });
 
-    return { assets, currentPage, totalPages, totalElements, loading, importFolder, importMessage, importing, error,
-      storagePath, filters, selected, load, reload, changePage, importFromFolder, uploadFiles, openAsset, closeAsset,
+    return { assets, years, currentPage, totalPages, totalElements, loading, importFolder, importMessage, importing, error,
+      storagePath, filters, selected, load, reload, setType, changePage, importFromFolder, uploadFiles, openAsset, closeAsset,
       trapDialogFocus, formatDate, size };
   },
   template

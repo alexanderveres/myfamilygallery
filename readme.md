@@ -58,6 +58,7 @@ The city and country CSVs are derived from the [GeoNames global gazetteer](https
 ## REST API
 
 - `GET /api/assets` - browse and filter assets; accepts `page` (zero-based, default `0`) and `size` (default `50`, maximum `100`) and returns a page containing `content`, `page`, `size`, `totalElements`, and `totalPages`
+- `GET /api/assets/years` - list the distinct capture years present in the library, newest first
 - `GET /api/assets/{id}` - get asset metadata
 - `GET /api/assets/{id}/content` - retrieve an asset
 - `POST /api/import/folder` - import a server folder with body `{"folder":"C:\\path\\to\\photos"}`
