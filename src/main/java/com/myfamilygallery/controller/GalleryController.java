@@ -66,6 +66,18 @@ public class GalleryController {
 
     public record AssetPage(List<Asset> content, int page, int size, long totalElements, int totalPages) {}
 
+    @GetMapping("/assets/years")
+    public List<String> years() {
+        return gallery.list().stream()
+                .map(Asset::getTakenAt)
+                .filter(takenAt -> takenAt != null && takenAt.length() >= 4 &&
+                        takenAt.substring(0, 4).matches("[0-9]{4}"))
+                .map(takenAt -> takenAt.substring(0, 4))
+                .distinct()
+                .sorted(Comparator.reverseOrder())
+                .toList();
+    }
+
     private boolean startsWithPart(String takenAt, String year, int monthIndex) {
         if (takenAt == null) return false;
         return takenAt.startsWith(year);
