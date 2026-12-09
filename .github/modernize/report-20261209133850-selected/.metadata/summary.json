@@ -1,0 +1,39 @@
+{
+  "summaries": [
+    {
+      "taskId": "003-setup-baseline",
+      "status": "success",
+      "taskSummary": "Created the frozen behavior baseline from a temporary snapshot of src, with 12 cases and two testdata fixtures.",
+      "goalStatus": {
+        "totalTestCases": 12,
+        "passed": 12,
+        "failed": 0,
+        "allCasesPassed": true,
+        "testCasesFile": "src/test/test-cases/test-cases.md"
+      },
+      "risks": [
+        "An attempted existing Maven test run could not compile because Jackson core/databind classes were unavailable to the current build classpath."
+      ],
+      "followUps": [
+        "Post-migration verification should execute the 12 frozen cases against the upgraded implementation.",
+        "Confirm Jackson dependencies and resolve the baseline compile issue during the upgrade task if it remains."
+      ]
+    },
+    {
+      "taskId": "004-integration-test",
+      "status": "success",
+      "taskSummary": "Ran 12 generated GalleryPostMigrationIT cases against the upgraded Java 25/Spring Boot 4.2.0 implementation using mocked external dependencies. Execution evidence: 12 tests run, 0 failures, 0 errors.",
+      "goalStatus": {
+        "totalTestCases": 12,
+        "passed": 12,
+        "failed": 0,
+        "allCasesPassed": true,
+        "testCasesFile": "src/test/test-cases/test-cases.md"
+      },
+      "risks": [],
+      "followUps": [
+        "Continue with the remaining security remediation and containerization tasks."
+      ]
+    }
+  ]
+}

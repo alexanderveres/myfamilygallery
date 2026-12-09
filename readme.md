@@ -27,7 +27,7 @@ Storage: NoSQL database or internal JSON files.
 ## Running the application
 
 Prerequisites:
-- Java 21+
+- Java 25+
 - Maven 3.9+
 - Node.js 20+ and npm
 
