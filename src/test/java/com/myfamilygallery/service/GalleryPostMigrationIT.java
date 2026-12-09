@@ -12,9 +12,6 @@ import com.myfamilygallery.model.ImportResult;
 import com.myfamilygallery.controller.GalleryController;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.core.io.Resource;
-import org.springframework.http.ResponseEntity;
-
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
