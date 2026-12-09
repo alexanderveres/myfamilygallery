@@ -1,7 +1,7 @@
-# MyFamilyGallery
+# My Family Gallery
 
 ## Intorduction
-MyFamilyGallery is a application for organizing and archiving family photos and videos.
+My Family Gallery is a application for organizing and archiving family photos and videos.
 
 ## Features
 Importing photos and videos from folders.

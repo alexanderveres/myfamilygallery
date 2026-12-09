@@ -1,5 +1,6 @@
 import { createApp, ref, onMounted, nextTick } from 'vue';
 import template from './template.html?raw';
+import brandMarkUrl from './assets/my-family-gallery-logo.svg';
 
 console.log('Initializing Vue app - start...');
 
@@ -169,7 +170,7 @@ const app = createApp({
 
     return { assets, years, currentPage, totalPages, totalElements, loading, importFolder, importMessage, importing, error,
       storagePath, filters, selected, load, reload, setType, changePage, importFromFolder, uploadFiles, openAsset, closeAsset,
-      trapDialogFocus, formatDate, size };
+      trapDialogFocus, formatDate, size, brandMarkUrl };
   },
   template
 });
