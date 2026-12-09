@@ -1,13 +1,14 @@
 package com.myfamilygallery.service;
 
 import com.myfamilygallery.model.Asset;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.drew.metadata.Metadata;
 import com.drew.metadata.avi.AviDirectory;
 import com.drew.metadata.exif.ExifSubIFDDirectory;
 import com.drew.metadata.mov.QuickTimeDirectory;
 import com.drew.metadata.mov.metadata.QuickTimeMetadataDirectory;
 import com.drew.metadata.mp4.Mp4Directory;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -70,9 +71,9 @@ class GalleryServiceTest {
 
         GalleryService gallery = new GalleryService(storage.toString());
         Asset resolved = gallery.get("legacy");
-        Asset persisted = new ObjectMapper().readValue(
-                storage.resolve("assets.json").toFile(),
-                new com.fasterxml.jackson.core.type.TypeReference<java.util.List<Asset>>() {}).get(0);
+        Asset persisted = JsonMapper.builder().build().readValue(
+                storage.resolve("assets.json"),
+                new TypeReference<java.util.List<Asset>>() {}).get(0);
 
         assertEquals("London", resolved.getCity());
         assertEquals("United Kingdom", resolved.getCountry());

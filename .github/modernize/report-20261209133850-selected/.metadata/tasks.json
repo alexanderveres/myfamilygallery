@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Tasks for the selected findings in assessment report report-20261209133850.",
+  "tasks": [
+    {
+      "id": "001-upgrade-java-version",
+      "type": "upgrade",
+      "description": "Upgrade Java to 25",
+      "reason": "The assessment reports that the application is not using the latest LTS Java version.",
+      "requirements": "Address the Java Version is not the latest LTS finding by upgrading the application to the explicitly approved Java 25 target. Keep the Java source and Maven build configuration aligned with Java 25 and verify that the project builds and its tests pass.",
+      "kbId": "java-version-upgrade",
+      "successCriteria": {
+        "passBuild": "true",
+        "generateNewUnitTests": "false",
+        "passUnitTests": "true"
+      }
+    },
+    {
+      "id": "002-upgrade-spring-boot",
+      "type": "upgrade",
+      "description": "Upgrade Spring Boot to 4.2.0",
+      "reason": "The assessment reports that the current Spring Boot version has reached end of OSS support.",
+      "requirements": "Address the Spring Boot Version Has Reached the End of OSS Support finding by upgrading to the explicitly approved Spring Boot 4.2.0 target. Java 25 is the approved runtime target and is compatible with the Spring Boot 4.x upgrade. Resolve resulting compatibility issues and verify that the project builds and its tests pass.",
+      "kbId": "spring-boot-upgrade",
+      "dependencies": [
+        "001-upgrade-java-version"
+      ],
+      "successCriteria": {
+        "passBuild": "true",
+        "generateNewUnitTests": "false",
+        "passUnitTests": "true"
+      }
+    },
+    {
+      "id": "003-setup-baseline",
+      "type": "setupBaseline",
+      "description": "Capture the pre-modernization application behavior baseline",
+      "requirements": "Capture a frozen behavior specification and test data for the source application before code changes. Use this baseline for post-upgrade verification.",
+      "snapshotFolder": "src",
+      "status": "success",
+      "taskSummary": "Created the frozen baseline from a snapshot of src. Added 12 behavior cases and two testdata fixtures under src/test/test-cases/. Existing Maven test execution was attempted but the live workspace currently has unresolved Jackson compilation dependencies.",
+      "successCriteriaStatus": {
+        "frozenTestCasesCreated": "true",
+        "baselineDerivedFromSnapshot": "true",
+        "liveProductionSourceUnmodified": "true"
+      }
+    },
+    {
+      "id": "004-integration-test",
+      "type": "integrationTest",
+      "description": "Build integration tests for migrated Azure services and run post-migration verification",
+      "requirements": "Run post-upgrade verification against the frozen baseline for the application behavior affected by the Java and Spring Boot upgrades. Use mocked external dependencies; no Azure service migration or live Azure environment is in scope.",
+      "dependencies": [
+        "001-upgrade-java-version",
+        "002-upgrade-spring-boot",
+        "003-setup-baseline"
+      ],
+      "status": "success",
+      "taskSummary": "Generated GalleryPostMigrationIT with 12 methods mapped to the frozen behavior cases and ran it against the Java 25/Spring Boot 4.2.0 implementation. Maven reported 12 tests run, 0 failures, 0 errors.",
+      "successCriteriaStatus": {
+        "postMigrationTestsGenerated": "true",
+        "postMigrationTestsExecuted": "true",
+        "nonZeroTestExecution": "true",
+        "allFrozenCasesPassed": "true"
+      }
+    },
+    {
+      "id": "005-security-cve-remediation",
+      "type": "security",
+      "description": "Scan dependencies for CVEs and remediate identified vulnerabilities",
+      "reason": "The modernization plan template requires dependency CVE remediation unless explicitly excluded.",
+      "requirements": "Scan project dependencies for known CVEs after the runtime and framework upgrades. Upgrade vulnerable dependencies to minimum patched versions, document breaking-change risks for any required major version upgrades, and verify the project builds and tests pass.",
+      "skills": [
+        {
+          "name": "cve-remediation",
+          "location": "builtin"
+        }
+      ],
+      "dependencies": [
+        "002-upgrade-spring-boot"
+      ],
+      "successCriteria": {
+        "passBuild": "true",
+        "generateNewUnitTests": "false",
+        "passUnitTests": "true"
+      }
+    },
+    {
+      "id": "006-containerization",
+      "type": "containerization",
+      "description": "Prepare MyFamilyGallery for container execution",
+      "reason": "The selected assessment finding reports that no Dockerfile was found.",
+      "requirements": "Address the No Dockerfile found assessment issue by making the upgraded Java application buildable and runnable as a container image. This task is limited to container readiness; do not provision Azure resources or deploy the application.",
+      "kbId": "containerization-copilot-agent",
+      "dockerfilePath": "Dockerfile (to be created)",
+      "dependencies": [
+        "004-integration-test",
+        "005-security-cve-remediation"
+      ]
+    }
+  ],
+  "metadata": {
+    "planName": "report-20261209133850-selected",
+    "projectName": "MyFamilyGallery",
+    "language": "java",
+    "createdAt": "2026-12-09T14:41:32+01:00",
+    "version": "1.0"
+  }
+}
