@@ -1,45 +1,43 @@
 # My Family Gallery
 
-## Intorduction
-My Family Gallery is a application for organizing and archiving family photos and videos.
+## Introduction
+My Family Gallery is an application for organizing and archiving family photos and videos.
 
 ## Features
-Importing photos and videos from folders.
-Organizing assets by date-time taken, location...
-Detection and prevention of storing duplicates.
-REST api for importing, browsing and search
-City and country names are resolved from photo GPS coordinates.
+- Upload photos and videos from your browser, or import media from a folder accessible to the server.
+- View photos and videos in a paginated gallery, with filters for media type, capture year and month, orientation, and location.
+- Search by filename, city, country, or device.
+- Read available media metadata, including capture date, dimensions, device, and GPS coordinates.
+- Detect duplicate files by content hash and skip them during import.
+- Resolve GPS coordinates to the nearest populated place and its country.
 
-## Usecases
+## Use cases
 
-User performs backup od digital assets (photos and videos) from phone or camera into a folder.
-User opens a app, selects a local folder and performs import.
-Application will import assests (which already does not exist), read metadata from asset (date-time taken, location, device id...), store files into a internal local folder and metadata (local database).
+To add media, upload selected files in the browser or provide a folder path that is accessible to the server. The application copies new media into its storage directory, reads available metadata, and records the asset details in a JSON index. Files with duplicate content are skipped.
 
-User when opening a app can browse assets by different criteria (year, month, location, orientation...).
-User can also browse application local folder and bake additional backup with assets metadata.
+You can browse the library by media type, capture year or month, orientation, and location, and search by filename, city, country, or device. The stored media and JSON index can be backed up together using your usual file backup tools.
 
-## Techical stack
-Core application: Java, spring boot, maven
-UI: Vue.js
-Storage: NoSQL database or internal JSON files.
+## Technical stack
+- Backend: Java 25, Spring Boot, and Maven.
+- UI: Vue 3 and Vite.
+- Storage: media files on the local filesystem, with metadata in a JSON index (`assets.json`); no external database is used.
 
 ## Running the application
 
 Prerequisites:
 - Java 25+
 - Maven 3.9+
-- Node.js 20+ and npm
+- Node.js and npm
 
-Build the UI and backend:
+Build the UI and package the backend from the repository root:
 
 ```powershell
-npm install
+npm ci
 npm run build
 mvn package
 ```
 
-Start the application:
+Start the application (after building the UI):
 
 ```powershell
 mvn spring-boot:run
@@ -47,7 +45,12 @@ mvn spring-boot:run
 
 Open `http://localhost:8080`.
 
-Use **Upload files** to import selected photos or videos, or enter a server-side folder path in **Import from folder**. Imported files are copied into `data/gallery/assets/<year>`, and metadata and duplicate hashes are stored in `data/gallery/assets.json`. Set `GALLERY_STORAGE` or `gallery.storage` to use another location.
+Use **Upload files** to send selected photos or videos from your browser. **Import folder** takes a path on the server, not a folder path on the browser's computer. By default, imported files are stored under `data/gallery/assets/<year>/<month>` and their metadata and duplicate-detection hashes are saved in `data/gallery/assets.json`. Set the `GALLERY_STORAGE` environment variable or the `gallery.storage` Spring property to change the storage directory.
+
+Available npm scripts:
+
+- `npm run build` - build the Vue UI and copy its output into the Spring Boot static resources.
+- `npm run dev` - start the Vite UI development server. The Vite configuration does not proxy API requests to the Spring Boot application.
 
 ## Running with Docker
 
@@ -79,16 +82,16 @@ To remove the stopped container, run `docker rm myfamilygallery`. The named data
 
 GPS coordinates are retained on each asset and matched to the nearest populated place in the bundled `src/main/resources/data/cities.csv` lookup. The associated country is stored with the asset, displayed in the gallery, and included in location filtering and search. Country capital coordinates are included in `countries.csv` for reference. Existing assets with saved GPS coordinates are enriched when the application starts.
 
-Capture dates are read by media type and format: images prefer EXIF original/digitized dates, then the image IFD date and XMP creation dates; MOV/MP4-family videos prefer QuickTime media creation metadata, then container creation times; AVI uses its original date tag. If no supported capture date is present, the file modification time is used. Other video containers may not expose a recognized capture-date tag to the metadata reader.
+Capture dates are read from available metadata: images prefer EXIF original/digitized dates, then the image IFD date and XMP creation dates; MOV, MP4, M4V, and 3GP files prefer QuickTime media creation metadata, then container creation times; AVI files use their original date tag when available. Other recognized metadata dates are also checked. If no supported capture date is present, the file modification time is used. Some video containers may not expose a recognized capture-date tag to the metadata reader.
 
 The city and country CSVs are derived from the [GeoNames global gazetteer](https://www.geonames.org/), using its `cities500.zip` and `countryInfo.txt` downloads. GeoNames data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); attribution: GeoNames (https://www.geonames.org/). The data is provided as-is and may not reflect every small settlement or boundary.
 
 ## REST API
 
-- `GET /api/assets` - browse and filter assets; accepts `page` (zero-based, default `0`) and `size` (default `50`, maximum `100`) and returns a page containing `content`, `page`, `size`, `totalElements`, and `totalPages`
+- `GET /api/assets` - browse and filter assets; accepts `type`, `year`, `month`, `orientation`, `location`, and `q` (searches filename, city, country, and device), as well as `page` (zero-based, default `0`) and `size` (default `50`, maximum `100`). Returns a page containing `content`, `page`, `size`, `totalElements`, and `totalPages`.
 - `GET /api/assets/years` - list the distinct capture years present in the library, newest first
 - `GET /api/assets/{id}` - get asset metadata
 - `GET /api/assets/{id}/content` - retrieve an asset
-- `POST /api/import/folder` - import a server folder with body `{"folder":"C:\\path\\to\\photos"}`
+- `POST /api/import/folder` - import a folder on the server with body `{"folder":"C:\\path\\to\\photos"}`; recursively scans supported media files
 - `POST /api/import/files` - multipart upload with `files`
 - `GET /api/storage` - get the configured storage path
